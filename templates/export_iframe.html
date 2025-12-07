@@ -1345,6 +1345,85 @@
                 behavior: 'smooth'
             });
         }
+
+        // GEKON → Google Slides Export
+        async function exportToPPTX() {
+            try {
+                // Show loading state
+                const btn = event.target;
+                const originalText = btn.innerHTML;
+                btn.disabled = true;
+                btn.innerHTML = 'Eksportuję...';
+                btn.style.opacity = '0.6';
+
+                // Collect pagesData
+                const pages = pagesData.map((page, idx) => ({
+                    parsed_header: page.parsed_header || '',
+                    parsed_content: page.parsed_content || '',
+                    top_image: page.top_image || null,
+                    bottom_image: page.bottom_image || null
+                }));
+
+                console.log(`Exporting ${pages.length} pages to Google Slides...`);
+
+                // POST to Django API
+                const response = await fetch('http://localhost:8000/slides/api/create-from-iframe/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    credentials: 'include', // Important: include session cookies
+                    body: JSON.stringify({ pages })
+                });
+
+                const result = await response.json();
+
+                // Reset button
+                btn.disabled = false;
+                btn.innerHTML = originalText;
+                btn.style.opacity = '1';
+
+                if (result.success) {
+                    // Success - show URL and open in new tab
+                    alert(`✅ Prezentacja utworzona!\n\n` +
+                          `Slajdów: ${result.slides_count}\n\n` +
+                          `Kliknij OK aby otworzyć w nowej karcie.`);
+                    window.open(result.presentation_url, '_blank');
+                } else {
+                    // Error
+                    alert(`❌ Błąd eksportu:\n\n${result.error}\n\n` +
+                          `Sprawdź czy jesteś zalogowany w slides_generator (localhost:8000)`);
+                }
+
+            } catch (error) {
+                console.error('Export error:', error);
+                alert(`❌ Błąd połączenia:\n\n${error.message}\n\n` +
+                      `Upewnij się że serwer Django działa na localhost:8000`);
+
+                // Reset button on error
+                if (event && event.target) {
+                    event.target.disabled = false;
+                    event.target.innerHTML = 'Eksportuj<br>do .pptx';
+                    event.target.style.opacity = '1';
+                }
+            }
+        }
+
+        // Attach to export buttons on page load
+        document.addEventListener('DOMContentLoaded', () => {
+            // Slideshow mode button (right of notes)
+            document.querySelectorAll('.export-pptx-btn').forEach(btn => {
+                btn.onclick = exportToPPTX;
+            });
+
+            // PDF mode button (bottom left)
+            const exportAllBtn = document.querySelector('.export-all-btn');
+            if (exportAllBtn) {
+                exportAllBtn.onclick = exportToPPTX;
+            }
+
+            console.log('GEKON export buttons initialized');
+        });
     </script>
 </body>
 </html>
