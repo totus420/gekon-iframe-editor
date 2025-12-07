@@ -1356,13 +1356,18 @@
                 btn.innerHTML = 'Eksportuję...';
                 btn.style.opacity = '0.6';
 
-                // Collect pagesData
-                const pages = pagesData.map((page, idx) => ({
-                    parsed_header: page.parsed_header || '',
-                    parsed_content: page.parsed_content || '',
-                    top_image: page.top_image || null,
-                    bottom_image: page.bottom_image || null
-                }));
+                // Collect pagesData with preset_id from savedPages
+                const pages = pagesData.map((page, idx) => {
+                    const pageNumber = idx + 1;  // savedPages uses 1-indexed keys
+                    const saved = savedPages[pageNumber];
+                    return {
+                        parsed_header: page.parsed_header || '',
+                        parsed_content: page.parsed_content || '',
+                        top_image: page.top_image || null,
+                        bottom_image: page.bottom_image || null,
+                        preset_id: saved?.presetId || 7  // fallback to preset-7 if not saved
+                    };
+                });
 
                 console.log(`Exporting ${pages.length} pages to Google Slides...`);
 
