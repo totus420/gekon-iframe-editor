@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Edytor slajdu</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            width: 100%;
+            height: 100vh;
+            overflow: auto;
+            background-color: #1f2937;
+        }
+
+        .title-editor-embed {
+            width: 100%;
+            min-height: 100vh;
+            display: grid;
+            grid-template-rows: auto auto auto;
+            gap: 20px;
+            padding-bottom: 20px;
+        }
+
+        .page-container {
+            display: grid;
+            grid-template-columns: 340px 30px calc(1536px * 0.6);
+            grid-template-rows: calc(864px * 0.6);
+            padding: 0 20px;
+            align-items: start;
+        }
+
+        .left-column {
+            display: grid;
+            grid-template-rows: 250px auto auto;
+            gap: 10px;
+            height: 100%;
+        }
+
+        .left-iframe-slot {
+            width: 340px;
+            height: 250px;
+        }
+
+        .right-iframe-slot {
+            width: calc(1536px * 0.6);
+            height: calc(864px * 0.6);
+        }
+
+        .toggle-btn {
+            padding: 8px 16px;
+            background: #374151;
+            color: white;
+            border: 2px solid #4b5563;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.2s;
+            width: 100%;
+        }
+
+        .toggle-btn:hover {
+            background: #4b5563;
+        }
+
+        .toggle-btn.active {
+            background: #6b7280;
+            border-color: #6b7280;
+        }
+
+        .toggle-btn.loading {
+            animation: pulse 1s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% {
+                opacity: 1;
+            }
+            50% {
+                opacity: 0.6;
+            }
+        }
+
+        .save-btn {
+            padding: 6px 12px;
+            background: #4b5563;
+            color: white;
+            border: 2px solid #6b7280;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 13px;
+            transition: all 0.2s;
+            width: 100%;
+        }
+
+        .save-btn:hover {
+            background: #6b7280;
+        }
+
+        .save-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .page-container iframe {
+            border: none;
+            background: white;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+            transition: opacity 0.3s ease-in-out;
+        }
+
+        #slide-iframe-left {
+            width: 340px;
+            height: 250px;
+        }
+
+        #slide-iframe-right {
+            width: calc(1536px * 0.6);
+            height: calc(864px * 0.6);
+        }
+    </style>
+</head>
+<body>
+    <div class="title-editor-embed">
+        {% for page_num in range(1, page_count + 1) %}
+        <div class="page-container" id="page-{{ page_num }}">
+            <div class="left-column">
+                <div class="left-iframe-slot" id="left-slot-{{ page_num }}"></div>
+                <button class="toggle-btn" id="toggle-page-{{ page_num }}" onclick="activatePage({{ page_num }})">Strona {{ page_num }}</button>
+                <button class="save-btn" id="save-page-{{ page_num }}" onclick="savePage({{ page_num }})">Zapisz</button>
+            </div>
+            <div></div>
+            <div class="right-iframe-slot" id="right-slot-{{ page_num }}"></div>
+        </div>
+        {% endfor %}
+
+        <iframe src="/frame/?panel=left" id="slide-iframe-left" style="position: absolute; left: -9999px;"></iframe>
+        <iframe src="/frame/?panel=right" id="slide-iframe-right" style="position: absolute; left: -9999px;"></iframe>
+    </div>
+
+    <script>
+        const pageCount = {{ page_count }};
+        let currentPage = null;
+        const savedPages = {};
+        let blockPresetChanged = false;
+        const stripScripts = (html) => {
+            try {
+                const doc = new DOMParser().parseFromString(html, 'text/html');
+                doc.querySelectorAll('script').forEach((node) => node.remove());
+                return doc.documentElement ? doc.documentElement.outerHTML : html;
+            } catch (e) {
+                return html;
+            }
+        };
+
+        function createSnapshotIframe(savedData) {
+            const snapshotIframe = document.createElement('iframe');
+            snapshotIframe.style.width = 'calc(1536px * 0.6)';
+            snapshotIframe.style.height = 'calc(864px * 0.6)';
+            snapshotIframe.style.border = 'none';
+            snapshotIframe.style.background = 'white';
+            snapshotIframe.style.boxShadow = '0 1px 3px rgba(0, 0, 0, 0.1)';
+
+            if (savedData.snapshotHtml) {
+                const parser = new DOMParser();
+                const parsed = parser.parseFromString(stripScripts(savedData.snapshotHtml), 'text/html');
+                parsed.querySelectorAll('script').forEach((node) => node.remove());
+                const cspMeta = '<meta http-equiv="Content-Security-Policy" content="script-src \'none\';">';
+                const docHtml = stripScripts(parsed.documentElement.outerHTML).replace('<head>', `<head>${cspMeta}`);
+                snapshotIframe.setAttribute('sandbox', 'allow-scripts');
+                snapshotIframe.srcdoc = '<!DOCTYPE html>\n' + docHtml;
+            } else {
+                snapshotIframe.onload = function() {
+                    blockPresetChanged = true;
+
+                    snapshotIframe.contentWindow.postMessage({
+                        type: 'loadPreset',
+                        preset: savedData.presetId
+                    }, '*');
+
+                    setTimeout(() => {
+                        snapshotIframe.contentWindow.postMessage({
+                            type: 'setTexts',
+                            texts: savedData.texts
+                        }, '*');
+
+                        setTimeout(() => {
+                            blockPresetChanged = false;
+                        }, 200);
+                    }, 300);
+                };
+
+                snapshotIframe.src = '/frame/?panel=right';
+            }
+
+            return snapshotIframe;
+        }
+
+        function renderSnapshotToSlot(pageNumber, savedData) {
+            const rightSlot = document.getElementById(`right-slot-${pageNumber}`);
+            if (!rightSlot) return;
+            const snapshotIframe = createSnapshotIframe(savedData);
+            rightSlot.innerHTML = '';
+            rightSlot.appendChild(snapshotIframe);
+        }
+
+        async function savePage(pageNumber) {
+            const rightIframe = document.getElementById('slide-iframe-right');
+            const saveBtn = document.getElementById(`save-page-${pageNumber}`);
+
+            if (!rightIframe || !rightIframe.contentDocument) {
+                return;
+            }
+
+            try {
+                saveBtn.disabled = true;
+                saveBtn.textContent = 'Zapisuję...';
+
+                const iframeDoc = rightIframe.contentDocument;
+
+                const activePresetBtn = iframeDoc.querySelector('.pill-button.active[data-preset]');
+                const presetId = activePresetBtn ? parseInt(activePresetBtn.dataset.preset) : null;
+
+                const textHeader = iframeDoc.getElementById('textHeader');
+                const textContent = iframeDoc.getElementById('textContent');
+                const greenCaption = iframeDoc.getElementById('greenCaption');
+                const orangeCaption = iframeDoc.getElementById('orangeCaption');
+
+                const texts = {
+                    textHeader: textHeader ? textHeader.textContent : '',
+                    textContent: textContent ? textContent.textContent : '',
+                    greenCaption: greenCaption ? greenCaption.textContent : '',
+                    orangeCaption: orangeCaption ? orangeCaption.textContent : ''
+                };
+
+                // Keep a static snapshot (no scripts) to avoid re-running app logic in the preview iframe.
+                const cleanDoc = iframeDoc.documentElement.cloneNode(true);
+                cleanDoc.querySelectorAll('script').forEach((node) => node.remove());
+                const html = '<!DOCTYPE html>\n' + stripScripts(cleanDoc.outerHTML);
+
+                savedPages[pageNumber] = {
+                    presetId: presetId,
+                    texts: texts,
+                    snapshotHtml: html,
+                    hasSnapshot: true
+                };
+
+                const response = await fetch(`/api/save-snapshot/${pageNumber}`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        presetId: presetId,
+                        texts: texts,
+                        snapshotHtml: html,
+                        hasSnapshot: true
+                    })
+                });
+
+                const result = await response.json();
+
+                if (result.ok) {
+                    saveBtn.textContent = 'Zapisano ✓';
+                    setTimeout(() => {
+                        saveBtn.textContent = 'Zapisz';
+                        saveBtn.disabled = false;
+                    }, 1500);
+                } else {
+                    throw new Error(result.error || 'Błąd zapisu');
+                }
+            } catch (error) {
+                saveBtn.textContent = 'Błąd!';
+                setTimeout(() => {
+                    saveBtn.textContent = 'Zapisz';
+                    saveBtn.disabled = false;
+                }, 2000);
+            }
+        }
+
+        function activatePage(pageNumber) {
+            if (currentPage === pageNumber) {
+                return;
+            }
+
+            const leftIframe = document.getElementById('slide-iframe-left');
+            const rightIframe = document.getElementById('slide-iframe-right');
+            const leftSlot = document.getElementById(`left-slot-${pageNumber}`);
+            const rightSlot = document.getElementById(`right-slot-${pageNumber}`);
+            const activeToggle = document.getElementById(`toggle-page-${pageNumber}`);
+
+            const prevPage = currentPage;
+
+            if (prevPage && savedPages[prevPage] && savedPages[prevPage].hasSnapshot) {
+                renderSnapshotToSlot(prevPage, savedPages[prevPage]);
+            }
+
+            currentPage = pageNumber;
+
+            rightIframe.style.opacity = '0';
+            leftIframe.style.opacity = '0';
+            activeToggle.classList.add('loading');
+
+            if (savedPages[pageNumber]) {
+                const savedData = savedPages[pageNumber];
+
+                blockPresetChanged = true;
+
+                rightIframe.onload = function() {
+                    rightIframe.contentWindow.postMessage({
+                        type: 'loadPreset',
+                        preset: savedData.presetId
+                    }, '*');
+
+                    setTimeout(() => {
+                        rightIframe.contentWindow.postMessage({
+                            type: 'setTexts',
+                            texts: savedData.texts
+                        }, '*');
+
+                        setTimeout(() => {
+                            blockPresetChanged = false;
+                            rightIframe.style.opacity = '1';
+                            leftIframe.style.opacity = '1';
+                            activeToggle.classList.remove('loading');
+                        }, 200);
+                    }, 300);
+
+                    rightIframe.onload = null;
+                };
+
+                rightIframe.src = '/frame/?panel=right';
+            } else {
+                blockPresetChanged = false;
+                rightIframe.onload = function() {
+                    setTimeout(() => {
+                        rightIframe.style.opacity = '1';
+                        leftIframe.style.opacity = '1';
+                        activeToggle.classList.remove('loading');
+                    }, 300);
+                    rightIframe.onload = null;
+                };
+
+                rightIframe.src = '/frame/?panel=right';
+            }
+
+            leftSlot.appendChild(leftIframe);
+            rightSlot.innerHTML = '';
+            rightSlot.appendChild(rightIframe);
+            leftIframe.style.position = 'static';
+            leftIframe.style.left = 'auto';
+            rightIframe.style.position = 'static';
+            rightIframe.style.left = 'auto';
+
+            const allToggles = document.querySelectorAll('.toggle-btn');
+            allToggles.forEach(btn => btn.classList.remove('active'));
+            activeToggle.classList.add('active');
+
+            const allSaveBtns = document.querySelectorAll('.save-btn');
+            allSaveBtns.forEach(btn => btn.disabled = true);
+            const activeSaveBtn = document.getElementById(`save-page-${pageNumber}`);
+            if (activeSaveBtn) activeSaveBtn.disabled = false;
+        }
+
+        window.addEventListener('message', (event) => {
+            if (event.data.type === 'presetChanged') {
+                if (blockPresetChanged) {
+                    return;
+                }
+
+                const rightIframe = document.getElementById('slide-iframe-right');
+                if (rightIframe && rightIframe.contentWindow) {
+                    rightIframe.contentWindow.postMessage({
+                        type: 'loadPreset',
+                        preset: event.data.preset
+                    }, '*');
+                }
+            }
+        });
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            try {
+                const response = await fetch('/api/saved-pages');
+                if (response.ok) {
+                    const loadedPages = await response.json();
+                    Object.assign(savedPages, loadedPages);
+                    Object.keys(savedPages).forEach((key) => {
+                        const pageNumber = parseInt(key, 10);
+                        if (!Number.isNaN(pageNumber) && pageNumber <= pageCount && savedPages[key].hasSnapshot) {
+                            renderSnapshotToSlot(pageNumber, savedPages[key]);
+                        }
+                    });
+                }
+            } catch (error) {
+            }
+        });
+    </script>
+</body>
+</html>

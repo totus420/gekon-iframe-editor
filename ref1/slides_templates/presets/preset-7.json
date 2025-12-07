@@ -1,0 +1,69 @@
+{
+    "name": "Preset 7",
+    "description": "Preset 7",
+    "green": {
+        "w": 537,
+        "h": 537,
+        "x": 558,
+        "y": 0,
+        "hidden": true,
+        "circle": true,
+        "rounded": false,
+        "lockRatio": true,
+        "captionEnabled": false,
+        "captionText": "Podpis",
+        "captionSize": 12,
+        "captionBackgroundColor": "rgb(129, 199, 132)",
+        "captionColor": "rgb(0, 0, 0)",
+        "snippetFile": null,
+        "hideBorder": false
+    },
+    "orange": {
+        "w": 585,
+        "h": 495,
+        "x": 143,
+        "y": 208,
+        "hidden": false,
+        "circle": false,
+        "rounded": true,
+        "lockRatio": false,
+        "captionEnabled": false,
+        "captionText": "Podpis",
+        "captionSize": 12,
+        "captionBackgroundColor": "transparent",
+        "captionColor": "rgb(0, 0, 0)",
+        "snippetFile": null,
+        "hideBorder": false
+    },
+    "header": {
+        "x": 0,
+        "y": 50,
+        "fontSize": 56,
+        "fontFamily": "Arial, sans-serif",
+        "bold": false,
+        "italic": false,
+        "underline": false,
+        "hidden": false,
+        "backgroundColor": "rgb(255, 235, 59)",
+        "color": "rgb(0, 0, 0)",
+        "marginLeft": 103,
+        "marginRight": 8
+    },
+    "content": {
+        "x": 759,
+        "y": 212,
+        "fontSize": 25,
+        "fontFamily": "Arial, sans-serif",
+        "bold": false,
+        "italic": false,
+        "underline": false,
+        "hidden": false,
+        "backgroundColor": "transparent",
+        "color": "rgb(0, 0, 0)",
+        "marginLeft": 92,
+        "marginRight": 8
+    },
+    "slide": {
+        "backgroundColor": "#ffffff"
+    }
+}

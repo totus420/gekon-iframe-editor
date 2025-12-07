@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Szablon 1 - Układ asymetryczny</title>
+    <link rel="stylesheet" href="/slides_templates/template-1.css">
+</head>
+<body>
+    <div class="popup-overlay" id="popupOverlay"></div>
+    <div class="image-popup" id="imagePopup">
+        <h3>Wybierz obraz</h3>
+        <div class="image-grid" id="imageGrid"></div>
+        <div class="popup-buttons">
+            <button class="popup-btn popup-btn-cancel" onclick="closeImagePopup()">Anuluj</button>
+            <button class="popup-btn popup-btn-ok" onclick="selectImage()">Wybierz</button>
+        </div>
+    </div>
+
+    <div class="studio-layout">
+        <div class="panel-column">
+            <div class="control-panel">
+                <div class="preset-control">
+                    <h3>Presety</h3>
+                    <div class="preset-controls" id="preset-controls"></div>
+                </div>
+            </div>
+        </div>
+        <div class="canvas-column">
+            <div class="body-wrapper">
+                <div class="container">
+                    <div class="box2" id="greenBox"></div>
+                    <div class="box1" id="orangeBox"></div>
+                    <div class="caption" id="greenCaption" contenteditable="true" style="display: none;">Podpis</div>
+                    <div class="caption" id="orangeCaption" contenteditable="true" style="display: none;">Podpis</div>
+                    <div class="text-header" id="textHeader" contenteditable="true" data-placeholder="Nagłówek">Nagłówek</div>
+                    <div class="text-content" id="textContent" contenteditable="true" data-placeholder="Treść slajdu">Treść slajdu</div>
+                </div>
+            </div>
+        </div>
+    </div>
+<script>
+        const SLIDE_WIDTH = 1536;
+        const SLIDE_HEIGHT = 864;
+
+        const container = document.querySelector('.container');
+        const presetControls = document.getElementById('preset-controls');
+        const canvasColumn = document.querySelector('.canvas-column');
+        const greenBox = document.getElementById('greenBox');
+        const orangeBox = document.getElementById('orangeBox');
+        const imageOverlay = document.getElementById('popupOverlay');
+        const imagePopup = document.getElementById('imagePopup');
+        const imageGrid = document.getElementById('imageGrid');
+        const greenCaption = document.getElementById('greenCaption');
+        const orangeCaption = document.getElementById('orangeCaption');
+        const textHeader = document.getElementById('textHeader');
+        const textContent = document.getElementById('textContent');
+
+
+        let elementVisibility = { green: true, orange: true, header: true, content: true };
+        let currentPreset = null;
+        let availablePresets = [];
+        let selectedImagePath = null;
+        let currentImageBox = null;
+        let currentImageCategory = null;
+
+        textHeader.dataset.lastBackgroundColor = '#ffeb3b';
+        textContent.dataset.lastBackgroundColor = '#81c784';
+
+        function scaleContainer() {
+            if (!container) return;
+            const canvasRect = canvasColumn ? canvasColumn.getBoundingClientRect() : { width: window.innerWidth, height: window.innerHeight };
+            const availableWidth = Math.max(0, canvasRect.width - 40);
+            const availableHeight = Math.max(0, canvasRect.height - 40);
+            const scale = Math.max(0.4, Math.min(1, Math.min(availableWidth / SLIDE_WIDTH, availableHeight / SLIDE_HEIGHT)));
+            container.style.transformOrigin = 'center center';
+            container.style.transform = `scale(${scale})`;
+        }
+
+        function positionCaption(captionElement, boxElement, offset = 12) {
+            if (!captionElement || !boxElement) return;
+            const width = parseInt(boxElement.style.width, 10) || boxElement.offsetWidth || 0;
+            const height = parseInt(boxElement.style.height, 10) || boxElement.offsetHeight || 0;
+            const left = parseInt(boxElement.style.left, 10) || 0;
+            const top = parseInt(boxElement.style.top, 10) || 0;
+
+            captionElement.style.left = `${left + width / 2}px`;
+            captionElement.style.top = `${top + height + offset}px`;
+            captionElement.style.transform = 'translate(-50%, 0)';
+        }
+
+        function openImagePopup(targetBox) {
+            if (!imageOverlay || !imagePopup || !imageGrid) {
+                return;
+            }
+            currentImageBox = targetBox;
+            selectedImagePath = null;
+            currentImageCategory = null;
+            imageGrid.innerHTML = '<p>Ładowanie kategorii...</p>';
+            imageOverlay.style.display = 'block';
+            imagePopup.style.display = 'block';
+
+            fetch('/api/image-categories')
+                .then(response => response.json())
+                .then(data => renderImageCategories(Array.isArray(data.categories) ? data.categories : []))
+                .catch(() => {
+                    imageGrid.innerHTML = '<p>Nie udało się pobrać kategorii.</p>';
+                });
+        }
+
+        function renderImageCategories(categories) {
+            if (!imageGrid) return;
+            imageGrid.innerHTML = '';
+
+            if (!categories.length) {
+                const message = document.createElement('p');
+                message.textContent = 'Brak dostępnych kategorii.';
+                message.style.gridColumn = '1 / -1';
+                imageGrid.appendChild(message);
+                return;
+            }
+
+            categories.forEach(category => {
+                const item = document.createElement('div');
+                item.className = 'image-item category-item';
+                item.textContent = category;
+                item.addEventListener('click', () => loadCategoryImages(category));
+                imageGrid.appendChild(item);
+            });
+        }
+
+        function loadCategoryImages(category) {
+            if (!imageGrid) return;
+            currentImageCategory = category;
+            imageGrid.innerHTML = '<p>Ładowanie obrazów...</p>';
+
+            const encoded = encodeURIComponent(category);
+            fetch(`/api/category-images/${encoded}`)
+                .then(response => response.json())
+                .then(data => {
+                    const images = Array.isArray(data.images) ? data.images : [];
+                    imageGrid.innerHTML = '';
+
+                    const backButton = document.createElement('div');
+                    backButton.className = 'image-item category-item';
+                    backButton.textContent = '← Powrót do kategorii';
+                    const boxTarget = currentImageBox || 'green';
+                    backButton.addEventListener('click', () => openImagePopup(boxTarget));
+                    imageGrid.appendChild(backButton);
+
+                    if (!images.length) {
+                        const info = document.createElement('p');
+                        info.textContent = 'Brak obrazów w tej kategorii.';
+                        info.style.gridColumn = '1 / -1';
+                        imageGrid.appendChild(info);
+                        return;
+                    }
+
+                    images.forEach(imageName => {
+                        const imagePath = `event_categories/${category}/${imageName}`;
+                        const item = document.createElement('div');
+                        item.className = 'image-item';
+                        item.style.backgroundImage = `url('/img/${imagePath}')`;
+                        item.addEventListener('click', () => {
+                            document.querySelectorAll('#imageGrid .image-item').forEach(el => el.classList.remove('selected'));
+                            item.classList.add('selected');
+                            selectedImagePath = imagePath;
+                        });
+                        imageGrid.appendChild(item);
+                    });
+                })
+                .catch(() => {
+                    imageGrid.innerHTML = '<p>Nie udało się wczytać obrazów.</p>';
+                });
+        }
+
+        function closeImagePopup() {
+            if (imageOverlay) {
+                imageOverlay.style.display = 'none';
+            }
+            if (imagePopup) {
+                imagePopup.style.display = 'none';
+            }
+            selectedImagePath = null;
+            currentImageBox = null;
+            currentImageCategory = null;
+        }
+
+        function selectImage() {
+            if (!selectedImagePath || !currentImageBox) {
+                closeImagePopup();
+                return;
+            }
+            const targetBox = currentImageBox === 'green' ? greenBox : orangeBox;
+            if (!targetBox) {
+                closeImagePopup();
+                return;
+            }
+            targetBox.style.backgroundImage = `url('/img/${selectedImagePath}')`;
+            targetBox.style.backgroundSize = 'cover';
+            targetBox.style.backgroundPosition = 'center';
+            targetBox.dataset.imageSource = selectedImagePath;
+            closeImagePopup();
+        }
+
+        function autoResizeText(element) {
+            if (!element) return;
+            element.style.height = 'auto';
+            element.style.height = `${element.scrollHeight}px`;
+        }
+
+        function setupTextFieldEvents(element) {
+            if (!element) return;
+            element.addEventListener('input', () => autoResizeText(element));
+            element.addEventListener('blur', () => autoResizeText(element));
+        }
+
+        function setHeaderPresetColor(bgColor, textColor) {
+            const noBackgroundToggle = document.getElementById('headerNoBackground');
+            if (noBackgroundToggle) {
+                noBackgroundToggle.checked = false;
+            }
+            textHeader.style.backgroundColor = bgColor;
+            textHeader.style.color = textColor;
+            textHeader.dataset.lastBackgroundColor = bgColor;
+        }
+
+        function applyContentBackgroundColor(bgColor, textColor) {
+            const effectiveBg = bgColor || textContent.dataset.lastBackgroundColor || '#81c784';
+            const effectiveText = textColor || textContent.style.color || '#000000';
+            textContent.style.backgroundColor = effectiveBg;
+            textContent.style.color = effectiveText;
+            textContent.dataset.lastBackgroundColor = effectiveBg;
+            greenCaption.style.backgroundColor = effectiveBg;
+            orangeCaption.style.backgroundColor = effectiveBg;
+        }
+
+        function setContentPresetColor(bgColor, textColor) {
+            const noBackgroundToggle = document.getElementById('contentNoBackground');
+            if (noBackgroundToggle) {
+                noBackgroundToggle.checked = false;
+            }
+            applyContentBackgroundColor(bgColor, textColor);
+        }
+
+        function setHeaderNoBackground(enabled) {
+            if (enabled) {
+                textHeader.style.backgroundColor = 'transparent';
+            } else {
+                textHeader.style.backgroundColor = textHeader.dataset.lastBackgroundColor || '#ffeb3b';
+            }
+        }
+
+        function setContentNoBackground(enabled) {
+            if (enabled) {
+                applyContentBackgroundColor('transparent', textContent.style.color || '#000000');
+            } else {
+                applyContentBackgroundColor(textContent.dataset.lastBackgroundColor || '#81c784', textContent.style.color || '#000000');
+            }
+        }
+
+        function rgbToHex(rgb) {
+            if (!rgb) return '#000000';
+            const normalized = rgb.trim();
+            if (normalized.startsWith('#')) {
+                return normalized;
+            }
+            const match = normalized.match(/rgba?\(([^)]+)\)/);
+            if (!match) {
+                return '#000000';
+            }
+            const parts = match[1].split(',').map(value => parseInt(value.trim(), 10));
+            const [r, g, b] = parts;
+            return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
+        }
+
+        function isTransparentColor(color) {
+            if (!color) return false;
+            const normalized = color.trim().toLowerCase();
+            return normalized === 'transparent' || normalized === 'rgba(0, 0, 0, 0)' || normalized === 'rgba(0,0,0,0)' || normalized === '#00000000';
+        }
+
+        function setActivePreset(presetNumber) {
+            currentPreset = presetNumber;
+            document.querySelectorAll('.preset-layout-btn').forEach(btn => {
+                btn.classList.toggle('active', Number(btn.dataset.preset) === presetNumber);
+            });
+        }
+
+        function updatePresetButtons() {
+            presetControls.innerHTML = '';
+            if (!availablePresets.length) {
+                const hint = document.createElement('p');
+                hint.className = 'preset-empty';
+                hint.textContent = 'Brak presetów do wczytania.';
+                presetControls.appendChild(hint);
+                return;
+            }
+
+            availablePresets.forEach(number => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'preset-layout-btn';
+                btn.dataset.preset = number;
+                btn.textContent = number;
+                btn.addEventListener('click', () => loadPreset(number));
+                if (number === currentPreset) {
+                    btn.classList.add('active');
+                }
+                presetControls.appendChild(btn);
+            });
+        }
+
+        function loadPreset(presetNumber) {
+            fetch(`/api/presets/preset-${presetNumber}.json`)
+                .then(response => response.json())
+                .then(preset => {
+                    applyPreset(preset);
+                    setActivePreset(presetNumber);
+                })
+                .catch(() => {
+                    alert(`Nie udało się wczytać preset-${presetNumber}.json`);
+                });
+        }
+
+        function applyPreset(preset) {
+            if (!preset) return;
+            const { green, orange, header, content, slide } = preset;
+
+            if (green) {
+                if (Number.isFinite(green.w)) greenBox.style.width = `${green.w}px`;
+                if (Number.isFinite(green.h)) greenBox.style.height = `${green.h}px`;
+                if (Number.isFinite(green.x)) greenBox.style.left = `${green.x}px`;
+                if (Number.isFinite(green.y)) greenBox.style.top = `${green.y}px`;
+
+                if (green.circle) {
+                    greenBox.style.borderRadius = '50%';
+                } else if (green.rounded) {
+                    const w = parseInt(greenBox.style.width, 10) || 100;
+                    const h = parseInt(greenBox.style.height, 10) || 100;
+                    const radius = Math.round(Math.min(w, h) * 0.05);
+                    greenBox.style.borderRadius = `${radius}px`;
+                } else {
+                    greenBox.style.borderRadius = '0px';
+                }
+
+                elementVisibility.green = !green.hidden;
+                greenBox.style.display = elementVisibility.green ? 'block' : 'none';
+
+                if (green.captionEnabled && typeof green.captionText === 'string') {
+                    greenCaption.textContent = green.captionText;
+                    greenCaption.style.display = 'block';
+                    if (Number.isFinite(green.captionSize)) {
+                        greenCaption.style.fontSize = `${green.captionSize}px`;
+                    }
+                    positionCaption(greenCaption, greenBox);
+                } else {
+                    greenCaption.style.display = 'none';
+                }
+
+                const contentBg = textContent.dataset.lastBackgroundColor || '#81c784';
+                greenCaption.style.backgroundColor = green.captionBackgroundColor || contentBg;
+                greenCaption.style.color = green.captionColor || '#000000';
+            }
+
+            if (orange) {
+                if (Number.isFinite(orange.w)) orangeBox.style.width = `${orange.w}px`;
+                if (Number.isFinite(orange.h)) orangeBox.style.height = `${orange.h}px`;
+                if (Number.isFinite(orange.x)) orangeBox.style.left = `${orange.x}px`;
+                if (Number.isFinite(orange.y)) orangeBox.style.top = `${orange.y}px`;
+
+                if (orange.circle) {
+                    orangeBox.style.borderRadius = '50%';
+                } else if (orange.rounded) {
+                    const w = parseInt(orangeBox.style.width, 10) || 100;
+                    const h = parseInt(orangeBox.style.height, 10) || 100;
+                    const radius = Math.round(Math.min(w, h) * 0.05);
+                    orangeBox.style.borderRadius = `${radius}px`;
+                } else {
+                    orangeBox.style.borderRadius = '0px';
+                }
+
+                elementVisibility.orange = !orange.hidden;
+                orangeBox.style.display = elementVisibility.orange ? 'block' : 'none';
+
+                if (orange.captionEnabled && typeof orange.captionText === 'string') {
+                    orangeCaption.textContent = orange.captionText;
+                    orangeCaption.style.display = 'block';
+                    if (Number.isFinite(orange.captionSize)) {
+                        orangeCaption.style.fontSize = `${orange.captionSize}px`;
+                    }
+                    positionCaption(orangeCaption, orangeBox);
+                } else {
+                    orangeCaption.style.display = 'none';
+                }
+
+                const contentBg = textContent.dataset.lastBackgroundColor || '#81c784';
+                orangeCaption.style.backgroundColor = orange.captionBackgroundColor || contentBg;
+                orangeCaption.style.color = orange.captionColor || '#000000';
+            }
+
+            if (header) {
+                if (Number.isFinite(header.x)) textHeader.style.left = `${header.x}px`;
+                if (Number.isFinite(header.y)) textHeader.style.top = `${header.y}px`;
+                if (Number.isFinite(header.fontSize)) textHeader.style.fontSize = `${header.fontSize}px`;
+                if (Number.isFinite(header.marginLeft)) textHeader.style.paddingLeft = `${header.marginLeft}px`;
+                if (Number.isFinite(header.marginRight)) textHeader.style.paddingRight = `${header.marginRight}px`;
+                if (typeof header.text === 'string') {
+                    textHeader.textContent = header.text;
+                }
+                if (header.fontFamily) textHeader.style.fontFamily = header.fontFamily;
+                textHeader.style.fontWeight = header.bold ? 'bold' : 'normal';
+                textHeader.style.fontStyle = header.italic ? 'italic' : 'normal';
+                textHeader.style.textDecoration = header.underline ? 'underline' : 'none';
+                textHeader.style.backgroundColor = header.backgroundColor || textHeader.dataset.lastBackgroundColor || '#ffeb3b';
+                textHeader.style.color = header.color || '#000000';
+                textHeader.dataset.lastBackgroundColor = textHeader.style.backgroundColor;
+
+                elementVisibility.header = !header.hidden;
+                textHeader.style.display = elementVisibility.header ? 'inline-block' : 'none';
+            }
+
+            if (content) {
+                if (Number.isFinite(content.x)) textContent.style.left = `${content.x}px`;
+                if (Number.isFinite(content.y)) textContent.style.top = `${content.y}px`;
+                if (Number.isFinite(content.fontSize)) textContent.style.fontSize = `${content.fontSize}px`;
+                if (Number.isFinite(content.marginLeft)) textContent.style.paddingLeft = `${content.marginLeft}px`;
+                if (Number.isFinite(content.marginRight)) textContent.style.paddingRight = `${content.marginRight}px`;
+                if (typeof content.text === 'string') {
+                    textContent.textContent = content.text;
+                }
+                if (content.fontFamily) textContent.style.fontFamily = content.fontFamily;
+                textContent.style.fontWeight = content.bold ? 'bold' : 'normal';
+                textContent.style.fontStyle = content.italic ? 'italic' : 'normal';
+                textContent.style.textDecoration = content.underline ? 'underline' : 'none';
+                const bgColor = content.backgroundColor || textContent.dataset.lastBackgroundColor || '#81c784';
+                const textColor = content.color || textContent.style.color || '#000000';
+                applyContentBackgroundColor(bgColor, textColor);
+
+                elementVisibility.content = !content.hidden;
+                textContent.style.display = elementVisibility.content ? 'inline-block' : 'none';
+            }
+
+            if (slide && slide.backgroundColor) {
+                container.style.backgroundColor = slide.backgroundColor;
+            }
+
+            autoResizeText(textHeader);
+            autoResizeText(textContent);
+        }
+
+        function loadAvailablePresets() {
+            fetch('/api/available-presets')
+                .then(response => response.json())
+                .then(data => {
+                    availablePresets = (data.presets || []).sort((a, b) => a - b);
+                    updatePresetButtons();
+                    if (availablePresets.length > 0) {
+                        loadPreset(availablePresets[0]);
+                    }
+                })
+                .catch(() => {
+                    availablePresets = [];
+                    updatePresetButtons();
+                });
+        }
+
+        if (greenBox) {
+            greenBox.addEventListener('click', () => openImagePopup('green'));
+        }
+        if (orangeBox) {
+            orangeBox.addEventListener('click', () => openImagePopup('orange'));
+        }
+        if (imageOverlay) {
+            imageOverlay.addEventListener('click', closeImagePopup);
+        }
+
+        greenCaption.addEventListener('input', () => autoResizeText(greenCaption));
+        orangeCaption.addEventListener('input', () => autoResizeText(orangeCaption));
+
+        setupTextFieldEvents(textHeader);
+        setupTextFieldEvents(textContent);
+        setupTextFieldEvents(greenCaption);
+        setupTextFieldEvents(orangeCaption);
+
+        scaleContainer();
+        window.addEventListener('resize', scaleContainer);
+
+        loadAvailablePresets();
+    </script>
+
+</body>
+</html>

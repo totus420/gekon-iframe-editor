@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Frame Editor + Presets</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+    <style>
+        .preset-controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+            justify-content: flex-start;
+            margin-top: 12px;
+            max-width: 280px;
+        }
+
+        .preset-controls .pill-button {
+            width: 60px;
+            text-align: center;
+            padding-left: 0;
+            padding-right: 0;
+        }
+
+        .preset-control {
+            width: 100%;
+        }
+
+        .preset-control h3 {
+            color: #d1d5db;
+            margin: 12px 0 8px 0;
+            font-size: 14px;
+        }
+
+        .pill-button.active {
+            opacity: 0.7;
+        }
+    </style>
+</head>
+<body>
+    <div class="app-grid">
+        <div class="main-cell">
+            <div class="control-panel-simple">
+                <button class="pill-button primary" id="capture-screen" type="button">Screen</button>
+                <div class="preset-control">
+                    <h3>Presety</h3>
+                    <div class="preset-controls" id="preset-controls"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="slide-cell">
+            <div class="body-wrapper">
+                <div class="slide-viewport">
+                    <div class="container" id="slide-stage">
+                        <div class="box2" id="greenBox"></div>
+                        <div class="box1" id="orangeBox"></div>
+                        <div class="caption" id="greenCaption" contenteditable="true" style="display: none;">Podpis</div>
+                        <div class="caption" id="orangeCaption" contenteditable="true" style="display: none;">Podpis</div>
+                        <div class="text-header" id="textHeader" contenteditable="true">Nagłówek</div>
+                        <div class="text-content" id="textContent" contenteditable="true">Treść slajdu</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module" src="/static/app.js"></script>
+</body>
+</html>
