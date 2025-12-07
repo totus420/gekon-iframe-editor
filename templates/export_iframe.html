@@ -1367,7 +1367,7 @@
                 console.log(`Exporting ${pages.length} pages to Google Slides...`);
 
                 // POST to Django API
-                const response = await fetch('http://localhost:8000/slides/api/create-from-iframe/', {
+                const response = await fetch('http://127.0.0.1:8000/slides/api/create-from-iframe/', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
